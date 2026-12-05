@@ -5,11 +5,14 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services.controlled_security import SECRET_MARKER, redact_text
 from app.store import store
 
 app = FastAPI(title="合同审查台", version="1.0.0")
@@ -21,6 +24,33 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """参数校验错误只回字段位置与安全说明，不回显可能含保密短语的输入值。"""
+    errors = []
+    for err in exc.errors():
+        msg = redact_text(str(err.get("msg", "")), [SECRET_MARKER])
+        loc = [str(part) for part in err.get("loc", [])]
+        errors.append({"loc": loc, "msg": msg})
+    return JSONResponse(
+        status_code=422,
+        content={"ok": False, "code": "VALIDATION_ERROR",
+                 "message": "请求参数校验失败", "errors": errors},
+    )
+
+
+@app.exception_handler(Exception)
+async def safe_unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """边界兜底：未预期异常只返回通用安全回执，不回显堆栈或可能含保密短语的内容。"""
+    path = redact_text(request.url.path, [SECRET_MARKER])
+    return JSONResponse(
+        status_code=500,
+        content={"ok": False, "code": "INTERNAL_ERROR",
+                 "message": "服务处理失败，请稍后重试", "path": path},
+    )
+
 
 @app.get("/api/health")
 def health() -> dict[str, object]:

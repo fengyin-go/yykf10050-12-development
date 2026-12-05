@@ -94,5 +94,9 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    params = dict(payload.params or {})
+    # 兼容把工作流参数直接放在请求体顶层的调用方式。
+    for key, value in (getattr(payload, "model_extra", None) or {}).items():
+        params.setdefault(key, value)
+    entry, message = service.run_action(entry_id, payload.action.strip(), params)
     return ActionResult(ok=entry is not None, message=message, entry=entry)

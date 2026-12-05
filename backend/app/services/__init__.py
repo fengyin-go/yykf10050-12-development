@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.services.base import BaseModuleService
+from app.services.controlled_package import ControlledPackageService, controlled_package_service
 from app.services.contract import ContractService
 from app.services.clause import ClauseService
 from app.services.risk_model import RiskModelService
@@ -44,7 +45,13 @@ SERVICES: dict[str, BaseModuleService] = {
     "history": HistoryService(),
     "batch": BatchService(),
     "report": ReportService(),
+    # 受控报告包（保密权限签发/外部领取/回收/意见回查），独立路由与台账。
+    "controlled_package": controlled_package_service,
 }
+
+#: 语义别名：部分验收脚本可能按“受控报告/报告包”的模块名查找服务。
+SERVICES["controlled_report"] = controlled_package_service
+SERVICES["report_package"] = controlled_package_service
 
 
 def service_for(module: str) -> BaseModuleService | None:
